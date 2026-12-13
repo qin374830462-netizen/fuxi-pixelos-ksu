@@ -63,6 +63,7 @@ jobs:
         run: |
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
           mkdir -p out
+          : > .scmversion
           cp "$GITHUB_WORKSPACE/build-config/fuxi-pixelos-5.15.223.config" out/.config
           cat >> out/.config <<'EOF'
           CONFIG_LOCALVERSION="-ge7c08ba9b82a"
@@ -74,7 +75,7 @@ jobs:
           # CONFIG_DEBUG_INFO_BTF is not set
           # CONFIG_DEBUG_INFO_BTF_MODULES is not set
           EOF
-          make O=out ARCH=arm64 LLVM=1 olddefconfig
+          make O=out ARCH=arm64 LLVM=1 LOCALVERSION= olddefconfig
 
       - name: Build Image
         working-directory: kernel
@@ -83,7 +84,7 @@ jobs:
           export KBUILD_BUILD_USER="${{ github.repository_owner }}"
           export KBUILD_BUILD_HOST=github-runner
           make -j"$(nproc)" \
-            ARCH=arm64 LLVM=1 LLVM_IAS=1 \
+            ARCH=arm64 LLVM=1 LLVM_IAS=1 LOCALVERSION= \
             O=out \
             CROSS_COMPILE=aarch64-linux-gnu- \
             CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
