@@ -48,7 +48,10 @@ jobs:
         if: steps.cache-clang.outputs.cache-hit != 'true'
         run: |
           mkdir -p clang
-          curl -LSs "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/${AOSP_TOOLCHAIN_BRANCH}-release/clang-${AOSP_CLANG_VERSION}.tar.gz" | tar xz -C clang
+          set -o pipefail
+          curl -fL --retry 5 --retry-all-errors --retry-delay 5 \
+            "https://github.com/qin374830462-netizen/fuxi-pixelos-ksu/releases/download/clang-r596125/clang-r596125.tar.gz" \
+            | tar xz -C clang
 
       - name: Integrate original KernelSU
         working-directory: kernel
