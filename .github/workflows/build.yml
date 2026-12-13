@@ -65,6 +65,8 @@ jobs:
           CONFIG_LOCALVERSION="-ge7c08ba9b82a"
           # CONFIG_LOCALVERSION_AUTO is not set
           # CONFIG_WERROR is not set
+          CONFIG_LTO_CLANG_THIN=y
+          # CONFIG_LTO_CLANG_FULL is not set
           # CONFIG_DEBUG_INFO is not set
           # CONFIG_DEBUG_INFO_BTF is not set
           # CONFIG_DEBUG_INFO_BTF_MODULES is not set
