@@ -1,0 +1,125 @@
+name: Build fuxi PixelOS kernel (KernelSU)
+
+on:
+  workflow_dispatch:
+
+env:
+  AOSP_TOOLCHAIN_BRANCH: android16
+  AOSP_CLANG_VERSION: r547379
+  KERNEL_REPO: raebaexxx/android_kernel_xiaomi_sm8550
+  KERNEL_REF: 2316d138a3c3
+  TARGET_DEVICE: fuxi
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Install build packages
+        run: |
+          sudo apt update
+          sudo apt install -y \
+            ccache binutils-aarch64-linux-gnu binutils-arm-linux-gnueabi \
+            libelf-dev libssl-dev flex bison build-essential \
+            device-tree-compiler zip unzip jq cpio
+
+      - name: Checkout kernel source
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.KERNEL_REPO }}
+          ref: ${{ env.KERNEL_REF }}
+          path: kernel
+          fetch-depth: 1
+
+      - name: Cache clang
+        id: cache-clang
+        uses: actions/cache@v4
+        with:
+          path: clang
+          key: clang-${{ env.AOSP_TOOLCHAIN_BRANCH }}-${{ env.AOSP_CLANG_VERSION }}
+
+      - name: Download clang
+        if: steps.cache-clang.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p clang
+          curl -LSs "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/${AOSP_TOOLCHAIN_BRANCH}-release/clang-${AOSP_CLANG_VERSION}.tar.gz" | tar xz -C clang
+
+      - name: Integrate original KernelSU
+        working-directory: kernel
+        run: |
+          curl -LSs "https://raw.githubusercontent.com/tiann/KernelSU/main/kernel/setup.sh" | bash -s main
+
+      - name: Configure kernel
+        working-directory: kernel
+        run: |
+          export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
+          make O=out ARCH=arm64 LLVM=1 gki_defconfig
+          scripts/kconfig/merge_config.sh -m -O out out/.config arch/arm64/configs/vendor/kalama_GKI.config
+          cat >> out/.config <<'EOF'
+          CONFIG_KSU=y
+          CONFIG_MODULES=y
+          CONFIG_KPROBES=y
+          CONFIG_OVERLAY_FS=y
+          CONFIG_LTO_NONE=y
+          # CONFIG_LTO_CLANG is not set
+          # CONFIG_LTO_CLANG_THIN is not set
+          # CONFIG_LTO_CLANG_FULL is not set
+          CONFIG_CC_WERROR=n
+          # CONFIG_KASAN is not set
+          # CONFIG_DEBUG_INFO_BTF is not set
+          CONFIG_ANDROID_VENDOR_HOOKS=y
+          CONFIG_TRACEPOINTS=y
+          EOF
+          make O=out ARCH=arm64 LLVM=1 olddefconfig
+
+      - name: Build Image.gz
+        working-directory: kernel
+        run: |
+          export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
+          export KBUILD_BUILD_USER="${{ github.repository_owner }}"
+          export KBUILD_BUILD_HOST=github-runner
+          make -j"$(nproc)" \
+            ARCH=arm64 LLVM=1 LLVM_IAS=1 \
+            O=out \
+            CROSS_COMPILE=aarch64-linux-gnu- \
+            CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+            Image.gz
+
+      - name: Package AnyKernel3
+        run: |
+          git clone https://github.com/osm0sis/AnyKernel3 --depth=1 ak3
+          cp kernel/out/arch/arm64/boot/Image.gz ak3/Image.gz-dtb
+          cd ak3
+          cat > anykernel.sh <<'EOF'
+          properties() { '
+          kernel.string=Kernel for fuxi (KernelSU)
+          device.name1=fuxi
+          do.devicecheck=1
+          '; }
+          ramdisk_compression=auto
+          patch_vbmeta_flag=auto
+          is_slot_device=auto
+          block=auto
+          . tools/ak3-core.sh
+          split_boot
+          flash_boot
+          EOF
+          zip -qr9 fuxi-ksu-Anykernel3.zip *
+
+      - name: Package boot.img
+        run: |
+          git clone https://android.googlesource.com/platform/system/tools/mkbootimg --depth=1 mkbootimg
+          curl -LSs "https://github.com/Geeeeeker/android_kernel_xiaomi_sm8550/releases/download/rel-1774599583/fuxi-android16-boot-lineage.img" -o template-boot.img
+          cd mkbootimg
+          args=$(./unpack_bootimg.py --out out --boot_img ../template-boot.img --format mkbootimg)
+          cp ../kernel/out/arch/arm64/boot/Image.gz out/kernel
+          eval "./mkbootimg.py $args -o ../fuxi-ksu-boot.img"
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuxi-ksu
+          path: |
+            ak3/fuxi-ksu-Anykernel3.zip
+            fuxi-ksu-boot.img
