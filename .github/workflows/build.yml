@@ -4,8 +4,8 @@ on:
   workflow_dispatch:
 
 env:
-  AOSP_TOOLCHAIN_BRANCH: android16
-  AOSP_CLANG_VERSION: r547379
+  AOSP_TOOLCHAIN_BRANCH: android17
+  AOSP_CLANG_VERSION: r596125
   KERNEL_REPO: raebaexxx/kernel_xiaomi_sm8550
   KERNEL_REF: 5553b3eb9b920eb4d36a2aabc64af2a884f533f5
   TARGET_DEVICE: fuxi
@@ -32,6 +32,11 @@ jobs:
           path: kernel
           fetch-depth: 1
 
+      - name: Checkout build config
+        uses: actions/checkout@v4
+        with:
+          path: build-config
+
       - name: Cache clang
         id: cache-clang
         uses: actions/cache@v4
@@ -54,26 +59,15 @@ jobs:
         working-directory: kernel
         run: |
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
-          make O=out ARCH=arm64 LLVM=1 gki_defconfig
-          scripts/kconfig/merge_config.sh -m -O out out/.config \
-            arch/arm64/configs/vendor/kalama_GKI.config \
-            arch/arm64/configs/vendor/fuxi_GKI.config
+          mkdir -p out
+          cp "$GITHUB_WORKSPACE/build-config/fuxi-pixelos-5.15.223.config" out/.config
           cat >> out/.config <<'EOF'
           CONFIG_LOCALVERSION="-ge7c08ba9b82a"
           # CONFIG_LOCALVERSION_AUTO is not set
-          CONFIG_KSU=y
-          CONFIG_MODULES=y
-          CONFIG_KPROBES=y
-          CONFIG_OVERLAY_FS=y
-          CONFIG_LTO_NONE=y
-          # CONFIG_LTO_CLANG is not set
-          # CONFIG_LTO_CLANG_THIN is not set
-          # CONFIG_LTO_CLANG_FULL is not set
-          CONFIG_CC_WERROR=n
-          # CONFIG_KASAN is not set
+          # CONFIG_WERROR is not set
+          # CONFIG_DEBUG_INFO is not set
           # CONFIG_DEBUG_INFO_BTF is not set
-          CONFIG_ANDROID_VENDOR_HOOKS=y
-          CONFIG_TRACEPOINTS=y
+          # CONFIG_DEBUG_INFO_BTF_MODULES is not set
           EOF
           make O=out ARCH=arm64 LLVM=1 olddefconfig
 
