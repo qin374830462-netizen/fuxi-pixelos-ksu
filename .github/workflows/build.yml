@@ -7,7 +7,7 @@ env:
   AOSP_TOOLCHAIN_BRANCH: android16
   AOSP_CLANG_VERSION: r547379
   KERNEL_REPO: raebaexxx/android_kernel_xiaomi_sm8550
-  KERNEL_REF: 2316d138a3c3
+  KERNEL_REF: 2316d138a3c3f2ec12cfb4b2f09ca9c95aa92ce5
   TARGET_DEVICE: fuxi
 
 jobs:
